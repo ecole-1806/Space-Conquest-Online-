@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "SpaceConquestOnline",
-    "slug": "SpaceConquestOnline",
+    "name": "Space Conquest Online",
+    "slug": "space-conquest-online",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -25,6 +25,10 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-camera"
+    ]
   }
 }
