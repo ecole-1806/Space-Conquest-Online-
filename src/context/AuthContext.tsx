@@ -2,66 +2,50 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { login, register } from '../services/authService';
 
-type User = {
-  id: number;
-  username: string;
-};
-
 type AuthContextType = {
-  user: User | null;
   token: string | null;
   isLoading: boolean;
-  signIn: (username: string, password: string) => Promise<void>;
-  signUp: (username: string, password: string) => Promise<void>;
+  signIn: (email: string, password: string) => Promise<void>;
+  signUp: (name: string, email: string, password: string, passwordConfirmation: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
   const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Au démarrage, on vérifie si un token est déjà sauvegardé
   useEffect(() => {
     async function loadToken() {
-      const savedToken = await SecureStore.getItemAsync('token');
-      const savedUser = await SecureStore.getItemAsync('user');
-      if (savedToken && savedUser) {
+      const savedToken = await SecureStore.getItemAsync('access_token');
+      if (savedToken) {
         setToken(savedToken);
-        setUser(JSON.parse(savedUser));
       }
       setIsLoading(false);
     }
     loadToken();
   }, []);
 
-  async function signIn(username: string, password: string) {
-    const data = await login(username, password);
-    await SecureStore.setItemAsync('token', data.token);
-    await SecureStore.setItemAsync('user', JSON.stringify(data.user));
-    setToken(data.token);
-    setUser(data.user);
+  async function signIn(email: string, password: string) {
+    const data = await login(email, password);
+    await SecureStore.setItemAsync('access_token', data.access_token);
+    setToken(data.access_token);
   }
 
-  async function signUp(username: string, password: string) {
-    const data = await register(username, password);
-    await SecureStore.setItemAsync('token', data.token);
-    await SecureStore.setItemAsync('user', JSON.stringify(data.user));
-    setToken(data.token);
-    setUser(data.user);
+  async function signUp(name: string, email: string, password: string, passwordConfirmation: string) {
+    const data = await register(name, email, password, passwordConfirmation);
+    await SecureStore.setItemAsync('access_token', data.access_token);
+    setToken(data.access_token);
   }
 
   async function signOut() {
-    await SecureStore.deleteItemAsync('token');
-    await SecureStore.deleteItemAsync('user');
+    await SecureStore.deleteItemAsync('access_token');
     setToken(null);
-    setUser(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, isLoading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ token, isLoading, signIn, signUp, signOut }}>
       {children}
     </AuthContext.Provider>
   );

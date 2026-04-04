@@ -4,18 +4,24 @@ import { useAuth } from '../context/AuthContext';
 
 export default function RegisterScreen({ navigation }: any) {
   const { signUp } = useAuth();
-  const [username, setUsername] = useState('');
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordConfirmation, setPasswordConfirmation] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function handleRegister() {
-    if (!username || !password) {
+    if (!name || !email || !password || !passwordConfirmation) {
       Alert.alert('Erreur', 'Remplis tous les champs');
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      Alert.alert('Erreur', 'Les mots de passe ne correspondent pas');
       return;
     }
     setLoading(true);
     try {
-      await signUp(username, password);
+      await signUp(name, email, password, passwordConfirmation);
     } catch (error: any) {
       Alert.alert('Erreur', error.message);
     } finally {
@@ -30,9 +36,18 @@ export default function RegisterScreen({ navigation }: any) {
       <TextInput
         style={styles.input}
         placeholder="Nom d'utilisateur"
-        value={username}
-        onChangeText={setUsername}
+        value={name}
+        onChangeText={setName}
         autoCapitalize="none"
+      />
+
+      <TextInput
+        style={styles.input}
+        placeholder="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
       />
 
       <TextInput
@@ -40,6 +55,14 @@ export default function RegisterScreen({ navigation }: any) {
         placeholder="Mot de passe"
         value={password}
         onChangeText={setPassword}
+        secureTextEntry
+      />
+
+      <TextInput
+        style={styles.input}
+        placeholder="Confirmer le mot de passe"
+        value={passwordConfirmation}
+        onChangeText={setPasswordConfirmation}
         secureTextEntry
       />
 

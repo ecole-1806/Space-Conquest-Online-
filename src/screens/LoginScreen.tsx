@@ -4,18 +4,18 @@ import { useAuth } from '../context/AuthContext';
 
 export default function LoginScreen({ navigation }: any) {
   const { signIn } = useAuth();
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
 
   async function handleLogin() {
-    if (!username || !password) {
+    if (!email || !password) {
       Alert.alert('Erreur', 'Remplis tous les champs');
       return;
     }
     setLoading(true);
     try {
-      await signIn(username, password);
+      await signIn(email, password);
     } catch (error: any) {
       Alert.alert('Erreur', error.message);
     } finally {
@@ -29,10 +29,11 @@ export default function LoginScreen({ navigation }: any) {
 
       <TextInput
         style={styles.input}
-        placeholder="Nom d'utilisateur"
-        value={username}
-        onChangeText={setUsername}
+        placeholder="Email"
+        value={email}
+        onChangeText={setEmail}
         autoCapitalize="none"
+        keyboardType="email-address"
       />
 
       <TextInput
