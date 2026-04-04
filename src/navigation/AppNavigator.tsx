@@ -6,13 +6,14 @@ import { ActivityIndicator, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
+import HomeScreen from '../screens/HomeScreen';
+import LobbyScreen from '../screens/LobbyScreen';
 
 const Stack = createNativeStackNavigator();
 
 export default function AppNavigator() {
   const { token, isLoading } = useAuth();
 
-  // Pendant le chargement du token sauvegardé, on affiche un spinner
   if (isLoading) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
@@ -25,10 +26,13 @@ export default function AppNavigator() {
     <NavigationContainer>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {token ? (
-          // Si connecté : on mettra les vrais écrans ici plus tard
-          <Stack.Screen name="Home" component={LoginScreen} />
+          // Écrans accessibles quand connecté
+          <>
+            <Stack.Screen name="Home" component={HomeScreen} />
+            <Stack.Screen name="Lobby" component={LobbyScreen} />
+          </>
         ) : (
-          // Si pas connecté : écrans d'auth
+          // Écrans d'authentification
           <>
             <Stack.Screen name="Login" component={LoginScreen} />
             <Stack.Screen name="Register" component={RegisterScreen} />
