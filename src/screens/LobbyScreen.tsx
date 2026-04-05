@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import { getSession, leaveSession, startSession, deleteSession } from '../services/sessionService';
+import { getSession, leaveSession, startSession, deleteSession, kickPlayer, banPlayer } from '../services/sessionService';
 
 export default function LobbyScreen({ route, navigation }: any) {
   const { token } = useAuth();
@@ -59,6 +59,26 @@ export default function LobbyScreen({ route, navigation }: any) {
     }
   }
 
+  async function handleKick(playerId: number) {
+    if (!token) return;
+    try {
+      await kickPlayer(token, sessionId, playerId);
+      loadSession();
+    } catch (error: any) {
+      Alert.alert('Erreur', error.message);
+    }
+  }
+
+  async function handleBan(playerId: number) {
+    if (!token) return;
+    try {
+      await banPlayer(token, sessionId, playerId);
+      loadSession();
+    } catch (error: any) {
+      Alert.alert('Erreur', error.message);
+    }
+  }
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -82,6 +102,16 @@ export default function LobbyScreen({ route, navigation }: any) {
           <View style={styles.playerRow}>
             <Text style={styles.playerName}>{item.name}</Text>
             {item.is_creator && <Text style={styles.creatorBadge}>Créateur</Text>}
+            {session?.is_creator && !item.is_creator && (
+              <View style={styles.moderationButtons}>
+                <TouchableOpacity style={styles.kickButton} onPress={() => handleKick(item.id)}>
+                  <Text style={styles.moderationText}>Kick</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.banButton} onPress={() => handleBan(item.id)}>
+                  <Text style={styles.moderationText}>Ban</Text>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
         )}
       />
@@ -116,4 +146,8 @@ const styles = StyleSheet.create({ //fait par l'IA
   button: { backgroundColor: '#1a73e8', borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 12 },
   buttonDanger: { backgroundColor: '#e84545', borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 12 },
   buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  moderationButtons: { flexDirection: 'row', gap: 8 },
+  kickButton: { backgroundColor: '#f0a500', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
+  banButton: { backgroundColor: '#e84545', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
+  moderationText: { color: '#fff', fontSize: 12, fontWeight: 'bold' },
 });
