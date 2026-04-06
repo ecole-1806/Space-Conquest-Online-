@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, StyleSheet, ActivityIndicator, Alert, Dimensions, TouchableOpacity } from 'react-native';
+import { View, Text, FlatList, StyleSheet, ActivityIndicator, Alert, TouchableOpacity, ScrollView } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../context/AuthContext';
 import { getMap, getGameState, submitActions } from '../services/sessionService';
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
 
 type Cell = {
   x: number;
@@ -11,18 +10,28 @@ type Cell = {
   isResource: boolean;
 };
 
+type PendingAction = {
+  type: string;
+  ship_id: number;
+  ship_type_id: number;
+  target_x: number;
+  target_y: number;
+};
+
 export default function GameScreen({ route, navigation }: any) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { sessionId } = route.params;
 
   const [cells, setCells] = useState<Cell[]>([]);
   const [mapWidth, setMapWidth] = useState(0);
   const [gameState, setGameState] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [selectedShip, setSelectedShip] = useState<any>(null);
+  const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     loadAll();
-    // Polling toutes les 30 secondes pour récupérer l'état du jeu
     const interval = setInterval(loadGameState, 30000);
     return () => clearInterval(interval);
   }, []);
@@ -34,7 +43,6 @@ export default function GameScreen({ route, navigation }: any) {
         getMap(token, sessionId),
         getGameState(token, sessionId),
       ]);
-
       const allCells: Cell[] = [];
       for (let y = 0; y < map.height; y++) {
         for (let x = 0; x < map.width; x++) {
@@ -44,7 +52,6 @@ export default function GameScreen({ route, navigation }: any) {
           allCells.push({ x, y, isResource });
         }
       }
-
       setCells(allCells);
       setMapWidth(map.width);
       setGameState(state);
@@ -60,8 +67,6 @@ export default function GameScreen({ route, navigation }: any) {
     try {
       const state = await getGameState(token, sessionId);
       setGameState(state);
-
-      // Si la partie est terminée, on retourne à l'accueil
       if (state.status === 'finished') {
         Alert.alert('Partie terminée !', 'La partie est terminée.', [
           { text: 'OK', onPress: () => navigation.navigate('Home') },
@@ -72,62 +77,146 @@ export default function GameScreen({ route, navigation }: any) {
     }
   }
 
-  async function handleSubmitActions() {
-    if (!token) return;
+  function handleCellPress(cell: Cell) {
+    const myShips = gameState?.ships?.filter((s: any) => s.owner_id === user?.id) ?? [];
+    const shipOnCell = myShips.find((s: any) => s.x === cell.x && s.y === cell.y);
+
+    if (shipOnCell) {
+      setSelectedShip(shipOnCell);
+      return;
+    }
+
+    if (selectedShip) {
+      const action: PendingAction = {
+        type: 'move',
+        ship_id: selectedShip.id,
+        ship_type_id: selectedShip.ship_type_id,
+        target_x: cell.x,
+        target_y: cell.y,
+      };
+      setPendingActions(prev => [...prev, action]);
+      setSelectedShip(null);
+    }
+  }
+
+  async function handleSubmit() {
+    if (!token || pendingActions.length === 0) {
+      Alert.alert('Attention', 'Sélectionne un vaisseau puis une case cible.');
+      return;
+    }
+    setSubmitting(true);
     try {
-      // Pour l'instant on soumet un tour vide (pas d'actions)
-      await submitActions(token, sessionId, []);
+      await submitActions(token, sessionId, pendingActions);
+      setPendingActions([]);
+      setSelectedShip(null);
       Alert.alert('Succès', 'Actions soumises !');
       loadGameState();
     } catch (error: any) {
       Alert.alert('Erreur', error.message);
+    } finally {
+      setSubmitting(false);
     }
   }
 
   if (loading) {
     return (
       <View style={styles.center}>
+        <StatusBar style="light" />
         <ActivityIndicator size="large" color="#fff" />
       </View>
     );
   }
 
-  const cellSize = Math.floor(SCREEN_WIDTH / mapWidth);
+  const myShips = gameState?.ships?.filter((s: any) => s.owner_id === user?.id) ?? [];
+  const otherShips = gameState?.ships?.filter((s: any) => s.owner_id !== user?.id) ?? [];
+  const myResources = user?.id ? (gameState?.resources?.[user.id] ?? 0) : 0;
+  const cellSize = 18;
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Tour {gameState?.round ?? '?'}</Text>
+      <StatusBar style="light" />
 
+      <View style={styles.header}>
+        <Text style={styles.title}>Tour {gameState?.round ?? '?'}</Text>
+        <Text style={styles.subtitle}>{user?.name}</Text>
+      </View>
+
+      <View style={styles.statsBar}>
+        <View style={styles.statItem}>
+          <Text style={styles.statValue}>🚀 {myShips.length}</Text>
+          <Text style={styles.statLabel}>Vaisseaux</Text>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statItem}>
+          <Text style={styles.statValue}>⚡ {myResources}</Text>
+          <Text style={styles.statLabel}>Ressources</Text>
+        </View>
+        <View style={styles.statDivider} />
+        <View style={styles.statItem}>
+          <Text style={styles.statValue}>📋 {pendingActions.length}</Text>
+          <Text style={styles.statLabel}>Actions</Text>
+        </View>
+      </View>
+
+      <View style={styles.instructionBar}>
+        {selectedShip ? (
+          <Text style={styles.instructionText}>✅ Vaisseau sélectionné — tape une case pour le déplacer</Text>
+        ) : (
+          <Text style={styles.instructionText}>👆 Tape sur un de tes vaisseaux 🚀 pour le sélectionner</Text>
+        )}
+      </View>
+
+      <ScrollView horizontal directionalLockEnabled={false}>
       <FlatList
         data={cells}
         keyExtractor={(item) => `${item.x}-${item.y}`}
         numColumns={mapWidth}
+        nestedScrollEnabled
+        disableScrollViewPanResponder
         renderItem={({ item }) => {
-          const ship = gameState?.ships?.find(
-            (s: any) => s.x === item.x && s.y === item.y
-          );
+          const myShip = myShips.find((s: any) => s.x === item.x && s.y === item.y);
+          const enemyShip = otherShips.find((s: any) => s.x === item.x && s.y === item.y);
+          const isSelected = selectedShip && myShip && selectedShip.id === myShip.id;
+          const isTarget = pendingActions.some(a => a.target_x === item.x && a.target_y === item.y);
+
           return (
-            <View
+            <TouchableOpacity
+              onPress={() => handleCellPress(item)}
+              activeOpacity={0.6}
+              delayPressIn={0}
               style={[
                 styles.cell,
                 { width: cellSize, height: cellSize },
                 item.isResource && styles.resourceCell,
+                myShip && styles.myShipCell,
+                enemyShip && styles.enemyShipCell,
+                isSelected && styles.selectedCell,
+                isTarget && styles.targetCell,
               ]}
             >
-              {ship && <Text style={styles.shipIcon}>🚀</Text>}
-              {!ship && item.isResource && <Text style={styles.resourceIcon}>★</Text>}
-            </View>
+              {myShip ? <Text style={styles.icon}>🚀</Text>
+                : enemyShip ? <Text style={styles.icon}>👾</Text>
+                : item.isResource ? <Text style={styles.resourceIcon}>★</Text>
+                : isTarget ? <Text style={styles.icon}>🎯</Text>
+                : null}
+            </TouchableOpacity>
           );
         }}
       />
+      </ScrollView>
 
-      <View style={styles.infoBar}>
-        <Text style={styles.infoText}>
-          Actions soumises : {gameState?.round_actions_submitted ? 'Oui' : 'Non'}
-        </Text>
-        {!gameState?.round_actions_submitted && (
-          <TouchableOpacity style={styles.button} onPress={handleSubmitActions}>
-            <Text style={styles.buttonText}>Soumettre mes actions</Text>
+      <View style={styles.bottomBar}>
+        {pendingActions.length > 0 && (
+          <TouchableOpacity style={styles.submitButton} onPress={handleSubmit} disabled={submitting}>
+            {submitting
+              ? <ActivityIndicator color="#fff" />
+              : <Text style={styles.submitText}>Soumettre {pendingActions.length} action(s)</Text>
+            }
+          </TouchableOpacity>
+        )}
+        {pendingActions.length > 0 && (
+          <TouchableOpacity style={styles.cancelButton} onPress={() => { setPendingActions([]); setSelectedShip(null); }}>
+            <Text style={styles.cancelText}>Annuler tout</Text>
           </TouchableOpacity>
         )}
       </View>
@@ -138,13 +227,27 @@ export default function GameScreen({ route, navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#1a1a2e' },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#1a1a2e' },
-  title: { color: '#fff', fontSize: 20, fontWeight: 'bold', textAlign: 'center', paddingTop: 50, paddingBottom: 16 },
-  cell: { borderWidth: 0.5, borderColor: '#333', backgroundColor: '#16213e', justifyContent: 'center', alignItems: 'center' },
+  header: { paddingTop: 55, paddingBottom: 6, alignItems: 'center' },
+  title: { color: '#fff', fontSize: 20, fontWeight: 'bold' },
+  subtitle: { color: '#aaa', fontSize: 12, marginTop: 2 },
+  statsBar: { flexDirection: 'row', backgroundColor: '#16213e', paddingVertical: 8, paddingHorizontal: 16, justifyContent: 'space-around', alignItems: 'center' },
+  statItem: { alignItems: 'center' },
+  statValue: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
+  statLabel: { color: '#aaa', fontSize: 10, marginTop: 2 },
+  statDivider: { width: 1, height: 28, backgroundColor: '#2a2a4a' },
+  instructionBar: { backgroundColor: '#0d0d1a', paddingVertical: 6, paddingHorizontal: 12 },
+  instructionText: { color: '#7eb8f7', fontSize: 12, textAlign: 'center' },
+  cell: { borderWidth: 0.5, borderColor: '#2a2a4a', backgroundColor: '#16213e', justifyContent: 'center', alignItems: 'center' },
   resourceCell: { backgroundColor: '#0f3460' },
-  resourceIcon: { color: '#e2b04a', fontSize: 12 },
-  shipIcon: { fontSize: 12 },
-  infoBar: { padding: 16, backgroundColor: '#16213e' },
-  infoText: { color: '#aaa', textAlign: 'center', marginBottom: 12 },
-  button: { backgroundColor: '#1a73e8', borderRadius: 8, padding: 14, alignItems: 'center' },
-  buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 16 },
+  myShipCell: { backgroundColor: '#1a4a1a' },
+  enemyShipCell: { backgroundColor: '#4a1a1a' },
+  selectedCell: { backgroundColor: '#4a8a1a', borderColor: '#8aff00', borderWidth: 1.5 },
+  targetCell: { backgroundColor: '#2a2a0a', borderColor: '#ffff00', borderWidth: 1 },
+  resourceIcon: { color: '#e2b04a', fontSize: 10 },
+  icon: { fontSize: 10 },
+  bottomBar: { padding: 12, backgroundColor: '#16213e', borderTopWidth: 1, borderTopColor: '#2a2a4a', gap: 8 },
+  submitButton: { backgroundColor: '#1a73e8', borderRadius: 8, padding: 12, alignItems: 'center' },
+  submitText: { color: '#fff', fontWeight: 'bold', fontSize: 15 },
+  cancelButton: { alignItems: 'center', padding: 6 },
+  cancelText: { color: '#888', fontSize: 13 },
 });

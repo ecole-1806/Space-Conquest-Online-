@@ -116,9 +116,11 @@ export default function LobbyScreen({ route, navigation }: any) {
         )}
       />
 
-      <TouchableOpacity style={styles.buttonDanger} onPress={handleLeave}>
-        <Text style={styles.buttonText}>Quitter la session</Text>
-      </TouchableOpacity>
+      {!isCreator && (
+        <TouchableOpacity style={styles.buttonDanger} onPress={handleLeave}>
+          <Text style={styles.buttonText}>Quitter la session</Text>
+        </TouchableOpacity>
+      )}
 
       {isCreator && (
         <>
