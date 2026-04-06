@@ -70,6 +70,27 @@ export async function deleteSession(token: string, sessionId: number) {
   throw new Error(data.message || 'Erreur lors de la suppression');
 }
 
+export async function getGameState(token: string, sessionId: number) {
+  const response = await fetch(`${API_URL}/game-sessions/${sessionId}/state`, {
+    method: 'GET',
+    headers: headers(token),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || 'Erreur lors du chargement');
+  return data; // { round, resources, stats, ships, round_actions_submitted, status }
+}
+
+export async function submitActions(token: string, sessionId: number, actions: any[]) {
+  const response = await fetch(`${API_URL}/game-sessions/${sessionId}/round-actions`, {
+    method: 'POST',
+    headers: headers(token),
+    body: JSON.stringify({ actions }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.message || 'Erreur lors de la soumission');
+  return data;
+}
+
 export async function getMap(token: string, sessionId: number) {
   const response = await fetch(`${API_URL}/game-sessions/${sessionId}/map`, {
     method: 'GET',
