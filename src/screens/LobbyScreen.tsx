@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { getSession, leaveSession, startSession, deleteSession, kickPlayer, banPlayer } from '../services/sessionService';
 
 export default function LobbyScreen({ route, navigation }: any) {
-  const { token } = useAuth();
+  const { token, user } = useAuth();
   const { sessionId } = route.params;
 
   const [session, setSession] = useState<any>(null);
@@ -87,7 +87,7 @@ export default function LobbyScreen({ route, navigation }: any) {
     );
   }
 
-  const isCreator = session?.creator?.id === session?.players?.find((p: any) => p.is_creator)?.id;
+  const isCreator = user?.id === session?.creator?.id;
 
   return (
     <View style={styles.container}>
@@ -102,7 +102,7 @@ export default function LobbyScreen({ route, navigation }: any) {
           <View style={styles.playerRow}>
             <Text style={styles.playerName}>{item.name}</Text>
             {item.is_creator && <Text style={styles.creatorBadge}>Créateur</Text>}
-            {session?.is_creator && !item.is_creator && (
+            {isCreator && !item.is_creator && (
               <View style={styles.moderationButtons}>
                 <TouchableOpacity style={styles.kickButton} onPress={() => handleKick(item.id)}>
                   <Text style={styles.moderationText}>Kick</Text>
@@ -120,7 +120,7 @@ export default function LobbyScreen({ route, navigation }: any) {
         <Text style={styles.buttonText}>Quitter la session</Text>
       </TouchableOpacity>
 
-      {session?.is_creator && (
+      {isCreator && (
         <>
           <TouchableOpacity style={styles.button} onPress={handleStart}>
             <Text style={styles.buttonText}>Démarrer la partie</Text>
