@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { View, Text, FlatList, StyleSheet, ActivityIndicator, Alert, TouchableOpacity, ScrollView } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useAuth } from '../context/AuthContext';
@@ -18,6 +18,43 @@ type PendingAction = {
   target_y: number;
 };
 
+// Composant cellule isolé avec React.memo
+// → ne se re-render que si ses propres props changent
+type CellProps = {
+  cell: Cell;
+  isMyShip: boolean;
+  isEnemyShip: boolean;
+  isSelected: boolean;
+  isTarget: boolean;
+  cellSize: number;
+  onPress: (cell: Cell) => void;
+};
+
+const GameCell = React.memo(({ cell, isMyShip, isEnemyShip, isSelected, isTarget, cellSize, onPress }: CellProps) => {
+  return (
+    <TouchableOpacity
+      onPress={() => onPress(cell)}
+      activeOpacity={0.6}
+      delayPressIn={0}
+      style={[
+        styles.cell,
+        { width: cellSize, height: cellSize },
+        cell.isResource && styles.resourceCell,
+        isMyShip && styles.myShipCell,
+        isEnemyShip && styles.enemyShipCell,
+        isSelected && styles.selectedCell,
+        isTarget && styles.targetCell,
+      ]}
+    >
+      {isMyShip ? <Text style={styles.icon}>🚀</Text>
+        : isEnemyShip ? <Text style={styles.icon}>👾</Text>
+        : cell.isResource ? <Text style={styles.resourceIcon}>★</Text>
+        : isTarget ? <Text style={styles.icon}>🎯</Text>
+        : null}
+    </TouchableOpacity>
+  );
+});
+
 export default function GameScreen({ route, navigation }: any) {
   const { token, user } = useAuth();
   const { sessionId } = route.params;
@@ -30,10 +67,12 @@ export default function GameScreen({ route, navigation }: any) {
   const [pendingActions, setPendingActions] = useState<PendingAction[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
+  const intervalRef = React.useRef<any>(null);
+
   useEffect(() => {
     loadAll();
-    const interval = setInterval(loadGameState, 30000);
-    return () => clearInterval(interval);
+    intervalRef.current = setInterval(loadGameState, 30000);
+    return () => clearInterval(intervalRef.current);
   }, []);
 
   async function loadAll() {
@@ -68,6 +107,7 @@ export default function GameScreen({ route, navigation }: any) {
       const state = await getGameState(token, sessionId);
       setGameState(state);
       if (state.status === 'finished') {
+        clearInterval(intervalRef.current);
         Alert.alert('Partie terminée !', 'La partie est terminée.', [
           { text: 'OK', onPress: () => navigation.navigate('Home') },
         ]);
@@ -77,7 +117,7 @@ export default function GameScreen({ route, navigation }: any) {
     }
   }
 
-  function handleCellPress(cell: Cell) {
+  const handleCellPress = useCallback((cell: Cell) => {
     const myShips = gameState?.ships?.filter((s: any) => s.owner_id === user?.id) ?? [];
     const shipOnCell = myShips.find((s: any) => s.x === cell.x && s.y === cell.y);
 
@@ -97,7 +137,7 @@ export default function GameScreen({ route, navigation }: any) {
       setPendingActions(prev => [...prev, action]);
       setSelectedShip(null);
     }
-  }
+  }, [gameState, selectedShip, user]);
 
   async function handleSubmit() {
     if (!token || pendingActions.length === 0) {
@@ -110,7 +150,7 @@ export default function GameScreen({ route, navigation }: any) {
       setPendingActions([]);
       setSelectedShip(null);
       Alert.alert('Succès', 'Actions soumises !');
-      loadGameState();
+      loadAll();
     } catch (error: any) {
       Alert.alert('Erreur', error.message);
     } finally {
@@ -176,30 +216,19 @@ export default function GameScreen({ route, navigation }: any) {
         renderItem={({ item }) => {
           const myShip = myShips.find((s: any) => s.x === item.x && s.y === item.y);
           const enemyShip = otherShips.find((s: any) => s.x === item.x && s.y === item.y);
-          const isSelected = selectedShip && myShip && selectedShip.id === myShip.id;
+          const isSelected = !!(selectedShip && myShip && selectedShip.id === myShip.id);
           const isTarget = pendingActions.some(a => a.target_x === item.x && a.target_y === item.y);
 
           return (
-            <TouchableOpacity
-              onPress={() => handleCellPress(item)}
-              activeOpacity={0.6}
-              delayPressIn={0}
-              style={[
-                styles.cell,
-                { width: cellSize, height: cellSize },
-                item.isResource && styles.resourceCell,
-                myShip && styles.myShipCell,
-                enemyShip && styles.enemyShipCell,
-                isSelected && styles.selectedCell,
-                isTarget && styles.targetCell,
-              ]}
-            >
-              {myShip ? <Text style={styles.icon}>🚀</Text>
-                : enemyShip ? <Text style={styles.icon}>👾</Text>
-                : item.isResource ? <Text style={styles.resourceIcon}>★</Text>
-                : isTarget ? <Text style={styles.icon}>🎯</Text>
-                : null}
-            </TouchableOpacity>
+            <GameCell
+              cell={item}
+              isMyShip={!!myShip}
+              isEnemyShip={!!enemyShip}
+              isSelected={isSelected}
+              isTarget={isTarget}
+              cellSize={cellSize}
+              onPress={handleCellPress}
+            />
           );
         }}
       />
